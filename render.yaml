@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: classroom-review-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: CLASS_ASR_CLOUD
+        value: "1"
+      - key: CLASS_ASR_AI_MODEL
+        value: deepseek-flash
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DEEPSEEK_API_KEY
+        sync: false
