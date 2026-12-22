@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>批课实时转写</title>
+<style>
+:root{
+  --bg:#f7f4ec; --panel:#fffdf9; --panel-2:#faf7ee; --panel-3:#f1ebdc;
+  --line:#e6dfcd; --line-strong:#d2c8b2; --ink:#2e2a22; --ink-2:#56503f; --ink-3:#766d5b;
+  --accent:#3e6b54; --accent-2:#335744; --accent-soft:#e9f0e8; --accent-line:#c5d8c8;
+  --red:#a8433a; --red-soft:#f9ece9; --red-line:#edd7d1;
+  --amber:#8a6117; --amber-soft:#f8efdb; --amber-line:#e9dab8;
+  --radius-l:16px; --radius:12px; --radius-s:8px;
+  --font:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--font)}
+button,input,select{font:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,[contenteditable]:focus-visible{outline:3px solid rgba(62,107,84,.28);outline-offset:2px}
+.app{height:100vh;display:flex;overflow:hidden}
+.side{width:372px;flex:0 0 372px;background:var(--panel);border-right:1px solid var(--line);padding:24px;display:flex;flex-direction:column;gap:16px;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.mark{width:44px;height:44px;border-radius:var(--radius);background:var(--accent);display:grid;place-items:center;flex:0 0 auto}
+.mark svg{width:26px;height:26px}
+.brand h1{font-size:22px;line-height:1.25;letter-spacing:.03em;margin:0 0 4px;font-weight:700}
+.brand p{margin:0;color:var(--ink-3);font-size:13px;line-height:1.45}
+.status{display:flex;align-items:center;gap:12px;background:var(--panel-2);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;min-height:60px}
+.status .dot{width:10px;height:10px;border-radius:50%;background:#b8ad98;flex:0 0 auto}
+.status strong{display:block;font-size:14px;line-height:1.4}
+.status small{display:block;color:var(--ink-3);font-size:13px;line-height:1.45;margin-top:2px}
+.status.listening{background:var(--accent-soft);border-color:var(--accent-line)}
+.status.listening .dot{background:var(--accent);animation:pulse 1.4s ease-in-out infinite}
+.status.finishing{background:var(--amber-soft);border-color:var(--amber-line)}
+.status.finishing .dot{background:var(--amber);animation:pulse 1.1s ease-in-out infinite}
+.status.finished .dot{background:var(--accent)}
+.status.error{background:var(--red-soft);border-color:var(--red-line)}
+.status.error .dot{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.82)}}
+.meta{display:grid;gap:12px}
+.field{display:grid;gap:6px}
+.field span{font-size:13px;color:var(--ink-2);font-weight:600}
+.field input,.field select{width:100%;height:42px;border:1px solid var(--line-strong);border-radius:var(--radius-s);padding:0 12px;background:#fff;color:var(--ink);font-size:14px}
+.field input::placeholder{color:#9a907f}
+.field input:disabled,.field select:disabled{background:var(--panel-2);color:var(--ink-3)}
+.device-row.hidden{display:none}
+.clock-card{background:var(--panel-2);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.clock{font-size:36px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;color:var(--ink)}
+.clock small{font-size:13px;color:var(--ink-3);font-weight:500;display:block;margin-top:4px;letter-spacing:0}
+.counts{text-align:right;color:var(--ink-2);font-size:14px;line-height:1.75;font-variant-numeric:tabular-nums}
+.counts b{color:var(--accent-2);font-weight:700}
+.meter-wrap{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;font-size:13px;color:var(--ink-2)}
+.meter{height:8px;background:var(--panel-3);border-radius:99px;overflow:hidden}
+.meter i{display:block;height:100%;width:0%;background:var(--accent);border-radius:99px;transition:width .16s linear}
+.signal{min-width:42px;text-align:right;color:var(--ink-3)}
+.actions{display:grid;gap:8px}
+.btn{height:46px;border-radius:var(--radius-s);border:1px solid transparent;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px}
+.btn svg{width:18px;height:18px;flex:0 0 auto}
+.btn:disabled{opacity:.46;cursor:not-allowed}
+.btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn-primary:hover:not(:disabled){background:var(--accent-2)}
+.btn-danger{background:var(--panel);color:var(--red);border-color:var(--red-line)}
+.btn-danger:hover:not(:disabled){background:var(--red-soft)}
+.alert{display:none;background:var(--red-soft);border:1px solid var(--red-line);color:var(--red);border-radius:var(--radius-s);padding:10px 12px;font-size:13px;line-height:1.55}
+.alert.show{display:block}
+.tools{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:8px}
+.tools-title{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--ink-3)}
+.tool-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn-quiet{height:40px;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);font-size:14px;font-weight:600}
+.btn-quiet:hover:not(:disabled){background:var(--panel-3)}
+.btn-analysis{width:100%;height:40px;background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--accent-2);font-size:14px;font-weight:700}
+.btn-analysis:hover:not(:disabled){background:#dfece1}
+.ppt-box{border:1px dashed var(--line-strong);border-radius:var(--radius-s);padding:10px 12px;background:var(--panel-2)}
+.ppt-box strong{display:block;font-size:13px;color:var(--ink-2);margin-bottom:6px}
+.ppt-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn-ppt{height:34px;padding:0 12px;border-radius:var(--radius-s);border:1px solid var(--line-strong);background:#fff;color:var(--ink-2);font-size:13px;font-weight:600;cursor:pointer;margin:0}
+.btn-ppt:disabled{opacity:.46;cursor:not-allowed}
+.ppt-info{font-size:13px;color:var(--ink-3);line-height:1.5;margin-top:6px;overflow-wrap:anywhere}.ppt-info.ok{color:var(--accent-2)}
+.import-box{border:1px solid var(--accent-line);border-radius:var(--radius);padding:12px;background:#fff}
+.import-box strong{display:block;font-size:13px;color:var(--ink-2);margin-bottom:7px}
+.import-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn-import{height:36px;border-radius:var(--radius-s);border:1px solid var(--line-strong);background:var(--panel-2);color:var(--ink-2);font-size:13px;font-weight:600;cursor:pointer;margin:0}
+.btn-import:hover{background:var(--panel-3)}
+.modal{position:fixed;inset:0;background:rgba(44,38,28,.38);z-index:30;display:grid;place-items:center;padding:24px}
+.modal.hidden{display:none}
+.modal-card{width:min(720px,100%);max-height:calc(100vh - 48px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-l);padding:24px;box-shadow:0 18px 48px rgba(48,40,26,.18)}
+.modal-card h3{margin:0 0 6px;font-size:20px;color:var(--ink)}
+.modal-card>p{margin:0 0 14px;font-size:14px;color:var(--ink-3);line-height:1.65}
+.modal-card textarea{width:100%;min-height:260px;resize:vertical;border:1px solid var(--line-strong);border-radius:var(--radius-s);padding:12px;font:14px/1.65 var(--font);color:var(--ink);background:#fff}
+.modal-card textarea:focus{outline:3px solid rgba(62,107,84,.22);border-color:var(--accent)}
+.modal-meta{display:flex;justify-content:space-between;gap:12px;margin-top:8px;color:var(--ink-3);font-size:13px}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
+.modal-actions .btn{height:40px;font-size:14px}
+.modal-actions .left{margin-right:auto}
+.ai-box{border:1px solid var(--accent-line);border-radius:var(--radius);padding:12px;background:var(--accent-soft)}
+.ai-box strong{display:block;font-size:14px;color:var(--accent-2);margin-bottom:6px}
+.ai-confirm{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.55;color:var(--ink-2);cursor:pointer;margin-bottom:8px}
+.ai-confirm input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--accent);flex:0 0 auto}
+.btn-ai{width:100%;height:42px;background:var(--accent-2);border-color:var(--accent-2);color:#fff;font-size:14px}
+.btn-ai:hover:not(:disabled){background:var(--accent)}
+.ai-info{font-size:12.5px;line-height:1.55;color:var(--ink-3);margin-top:6px}
+.saved{font-size:13px;color:var(--ink-3);line-height:1.55;overflow-wrap:anywhere}
+.saved b{color:var(--accent-2);font-weight:600}
+.privacy{margin-top:auto;padding-top:8px;display:flex;align-items:flex-start;gap:8px;color:var(--ink-3);font-size:13px;line-height:1.55}
+.privacy svg{width:16px;height:16px;margin-top:2px;flex:0 0 auto}
+.workspace{flex:1;min-width:0;padding:24px 32px 20px;display:flex;flex-direction:column;gap:12px;background:var(--bg)}
+.paper-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:4px 4px 0}
+.paper-head h2{font-size:20px;line-height:1.3;margin:0 0 4px;font-weight:700;letter-spacing:.02em}
+.paper-head p{margin:0;color:var(--ink-3);font-size:13px;line-height:1.5}
+.live-tag{font-size:13px;color:var(--ink-3);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.live-tag.listening{color:var(--accent-2);font-weight:600}
+.transcript{flex:1;min-height:0;overflow-y:auto;scroll-behavior:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-l);padding:24px 32px 48px;position:relative}
+.empty{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--ink-3);padding:32px}
+.empty.hidden{display:none}
+.empty-art{width:88px;height:88px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center;margin-bottom:20px}
+.empty-art svg{width:46px;height:46px}
+.empty h3{margin:0 0 8px;color:var(--ink);font-size:18px;font-weight:700}
+.empty p{margin:0;max-width:440px;font-size:14px;line-height:1.75}
+#segments{display:flex;flex-direction:column}
+.seg{display:grid;grid-template-columns:72px 1fr;gap:16px;padding:16px 4px;border-bottom:1px solid var(--line);animation:appear .18s ease-out both}
+.seg:last-child{border-bottom:0}
+@keyframes appear{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.seg-time{padding-top:3px;color:var(--accent);font-size:13px;line-height:1.6;font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:.02em;user-select:none}
+.seg-text{font-size:18px;line-height:1.8;color:var(--ink);min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;border-radius:var(--radius-s);padding:2px 6px;margin:-2px -6px;cursor:text}
+.seg-text:hover{background:var(--panel-2)}
+.seg-text:focus{background:#fff;box-shadow:0 0 0 2px var(--accent-line);outline:none}
+.report{margin-top:24px;border-top:2px solid var(--accent-line);padding-top:24px;animation:appear .18s ease-out both}
+.report.hidden{display:none}
+.report-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px}
+.eyebrow{display:block;color:var(--accent);font-size:13px;font-weight:700;letter-spacing:.04em;margin-bottom:4px}
+.report h3{font-size:20px;line-height:1.35;margin:0 0 4px}
+.report-time{font-size:13px;color:var(--ink-3)}
+.offline-badge{font-size:13px;color:var(--accent-2);background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:99px;padding:4px 10px;white-space:nowrap}
+.report-summary{font-size:14px;color:var(--ink-2);line-height:1.7;margin:0 0 16px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-bottom:20px}
+.metric{background:var(--panel-2);border:1px solid var(--line);border-radius:var(--radius-s);padding:10px 8px;text-align:center}
+.metric b{display:block;color:var(--accent-2);font-size:20px;line-height:1.3;font-variant-numeric:tabular-nums}
+.metric span{display:block;color:var(--ink-3);font-size:13px;margin-top:2px;white-space:nowrap}
+.stage-row{display:flex;align-items:flex-start;gap:10px;margin-bottom:20px}
+.stage-label{flex:0 0 auto;font-size:13px;color:var(--ink-2);font-weight:600;padding-top:4px}
+.stages{display:flex;flex-wrap:wrap;gap:6px}
+.stage{font-size:13px;line-height:1.5;border-radius:99px;padding:3px 10px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink-3)}
+.stage.found{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-2)}
+.report-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.advice-card{border:1px solid var(--line);border-radius:var(--radius);padding:16px 16px 12px;background:#fff}
+.advice-card.good{background:#fbfdf9;border-color:var(--accent-line)}
+.advice-card.watch{background:#fffdf7;border-color:var(--amber-line)}
+.advice-card h4{margin:0 0 10px;font-size:16px;line-height:1.4;display:flex;align-items:center;gap:8px}
+.advice-card h4 i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-2);font-size:14px;flex:0 0 auto}
+.advice-card.watch h4 i{background:var(--amber-soft);color:var(--amber)}
+.advice-item{padding:8px 0;border-top:1px solid var(--line)}
+.advice-item:first-of-type{border-top:0;padding-top:0}
+.advice-item strong{display:block;font-size:14px;line-height:1.55;color:var(--ink);margin-bottom:2px}
+.advice-item p{margin:0;font-size:14px;line-height:1.7;color:var(--ink-2)}
+.evidence{margin-top:6px;padding:6px 10px;border-radius:var(--radius-s);background:var(--panel-2);color:var(--ink-3);font-size:13px;line-height:1.65}
+.evidence div+div{margin-top:2px}
+.actions-box{background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.actions-box h4{margin:0 0 8px;font-size:16px;color:var(--accent-2)}
+.action-list{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;counter-reset:act}
+.action{display:grid;grid-template-columns:24px 1fr;gap:8px;counter-increment:act;align-items:start}
+.action:before{content:counter(act);width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;margin-top:1px}
+.action strong{font-size:14px;color:var(--ink);display:block;line-height:1.55}
+.action p{font-size:14px;color:var(--ink-2);line-height:1.7;margin:1px 0 0}
+.dims{margin-top:16px;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.dims summary{cursor:pointer;padding:12px 14px;background:var(--panel-2);font-size:14px;font-weight:700;color:var(--ink-2);list-style:none;display:flex;justify-content:space-between;align-items:center}
+.dims summary:after{content:"展开";font-size:13px;color:var(--ink-3);font-weight:500}
+.dims[open] summary:after{content:"收起"}
+.dim{padding:12px 14px;border-top:1px solid var(--line)}
+.dim strong{font-size:14px;color:var(--accent-2);display:inline-block;min-width:76px}
+.dim p{margin:2px 0;font-size:14px;line-height:1.7;color:var(--ink-2)}
+.limits{margin-top:12px;font-size:13px;color:var(--ink-3);line-height:1.7;background:var(--panel-2);padding:12px 14px;border-radius:var(--radius-s)}
+.limits strong{display:block;color:var(--ink-2);margin-bottom:2px}
+.limits ul{margin:0;padding-left:18px}
+.ppt-review{border:1px solid var(--accent-line);background:#fbfdf9;border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.ppt-review h4{margin:0 0 6px;font-size:16px;color:var(--accent-2)}
+.ppt-review>p{margin:0 0 10px;font-size:13px;line-height:1.65;color:var(--ink-3)}
+.ppt-summary{font-size:14px;color:var(--ink-2);margin-bottom:10px}
+.ppt-slides{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+.ppt-slide{font-size:13px;line-height:1.5;padding:6px 8px;border-radius:var(--radius-s);border:1px solid var(--line);background:#fff;color:var(--ink-2)}
+.ppt-slide b{font-weight:700;color:var(--ink)}.ppt-slide.aligned{border-color:var(--accent-line);background:var(--accent-soft)}.ppt-slide.unmatched{border-color:var(--amber-line);background:var(--amber-soft)}.ppt-slide small{display:block;color:var(--ink-3);font-size:12px;margin-top:2px}
+.ai-review{margin-top:24px;border-top:2px solid var(--accent);padding-top:24px;animation:appear .18s ease-out both}.ai-review.hidden{display:none}.ai-review h3{font-size:20px;margin:0 0 4px;color:var(--ink)}.ai-review .ai-meta{font-size:13px;color:var(--ink-3);margin-bottom:14px}.ai-review pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--font);font-size:15px;line-height:1.85;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin:0}
+.foot-tip{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 4px;color:var(--ink-3);font-size:13px;line-height:1.55}
+.toast{position:fixed;right:24px;bottom:24px;background:#2f2a22;color:#fdfbf4;padding:10px 16px;border-radius:var(--radius-s);font-size:14px;box-shadow:0 8px 24px rgba(48,40,26,.18);opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .16s ease,transform .16s ease;z-index:20}
+.toast.show{opacity:1;transform:none}
+@media(max-width:900px){
+  html,body{height:auto}.app{height:auto;min-height:100vh;display:block;overflow:visible}.side{width:100%;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:20px}.workspace{padding:20px 16px;min-height:70vh}.transcript{min-height:420px;padding:20px 18px 36px}.paper-head{align-items:flex-start}.seg{grid-template-columns:60px 1fr;gap:8px}.seg-text{font-size:17px}.foot-tip{align-items:flex-start;flex-direction:column;gap:4px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="M4 12h1.5M8 8v8M12 4v16M16 7v10M20 10v4"/></svg>
+      </div>
+      <div><h1>批课实时转写</h1><p>课堂观察 · 本机离线识别</p></div>
+    </div>
+
+    <div id="statusBox" class="status idle" role="status" aria-live="polite">
+      <span class="dot"></span>
+      <div><strong id="statusText">正在准备本地模型</strong><small id="statusSub">第一次启动需要几秒</small></div>
+    </div>
+
+    <div class="meta">
+      <label class="field"><span>授课人</span><input id="teacher" maxlength="60" placeholder="如：韩元昊" autocomplete="off"></label>
+      <label class="field"><span>课题 / 班次</span><input id="topic" maxlength="100" placeholder="如：暑假第1讲 修辞手法初识" autocomplete="off"></label>
+      <label class="field device-row hidden" id="deviceRow"><span>麦克风</span><select id="device"></select></label>
+    </div>
+
+    <div class="clock-card">
+      <div class="clock"><span id="timer">00:00</span><small>已记录时长</small></div>
+      <div class="counts"><div><b id="wordCount">0</b> 字</div><div><b id="segCount">0</b> 段</div></div>
+    </div>
+
+    <div class="meter-wrap" aria-label="麦克风音量">
+      <span>麦克风</span><div class="meter"><i id="level"></i></div><span id="signal" class="signal">待机</span>
+    </div>
+
+    <div class="actions">
+      <button id="startBtn" class="btn btn-primary" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.3-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor"/></svg>
+        <span id="startLabel">开始转写</span>
+      </button>
+      <button id="stopBtn" class="btn btn-danger" disabled>
+        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+        <span id="stopLabel">结束并保存</span>
+      </button>
+    </div>
+    <div id="alert" class="alert" role="alert"></div>
+
+    <div class="tools">
+      <div class="tools-title"><span>整理与导出</span><span id="exportHint">开始后可用</span></div>
+      <div class="tool-row">
+        <button id="copyBtn" class="btn btn-quiet" disabled>复制全文</button>
+        <button id="downloadBtn" class="btn btn-quiet" disabled>下载 Markdown</button>
+      </div>
+      <div class="import-box">
+        <strong>没有录音？直接导入逐字稿</strong>
+        <div class="import-actions"><button id="pasteBtn" class="btn-import" type="button">粘贴／输入文字</button><button id="importFileBtn" class="btn-import" type="button">导入文字文件</button></div>
+        <input id="importFile" type="file" accept=".txt,.md,.markdown,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+        <div id="importInfo" class="ppt-info">支持复制来的纯文字，或 .txt / .md / .docx；导入后可直接分析。</div>
+      </div>
+      <div class="ppt-box">
+        <strong>本节课 PPT · 可选</strong>
+        <div class="ppt-actions"><button id="pptBtn" class="btn-ppt" type="button">上传 .pptx</button><input id="pptFile" type="file" accept=".pptx" hidden></div>
+        <div id="pptInfo" class="ppt-info">上传后可与逐字稿逐页对照；建议转写结束后再上传。</div>
+      </div>
+      <button id="analyzeBtn" class="btn btn-analysis" disabled>生成离线初评建议</button>
+      <button id="aiPackBtn" class="btn btn-quiet" disabled>导出 AI 深评与优化资料包</button>
+      <div class="ai-box">
+        <strong>DeepSeek AI 深评与改稿</strong>
+        <label class="ai-confirm"><input type="checkbox" id="aiConfirm"><span>我已核对并脱敏逐字稿、PPT文字中的学生姓名等隐私，同意把下列内容发送给 DeepSeek。</span></label>
+        <button id="aiBtn" class="btn btn-ai" type="button" disabled>AI 深评并优化完整逐字稿</button>
+        <div id="aiInfo" class="ai-info">正在检查AI配置…</div>
+      </div>
+      <div id="savedInfo" class="saved">记录会自动保存在本机的「记录」文件夹。</div>
+    </div>
+
+    <div class="privacy">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      <span>声音与文字只在这台电脑上处理，不上传云端。请勿在无关软件中打开保存的课堂记录。</span>
+    </div>
+  </aside>
+
+  <main class="workspace">
+    <header class="paper-head">
+      <div><h2>转写记录</h2><p id="recordMeta">填好授课人和课题，点击「开始转写」</p></div>
+      <span id="liveTag" class="live-tag"><span id="connDot">●</span><span id="connText">本机服务连接中</span></span>
+    </header>
+    <section id="transcript" class="transcript" aria-label="转写正文">
+      <div id="empty" class="empty">
+        <div class="empty-art" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none" stroke="#3e6b54" stroke-width="2.4" stroke-linecap="round"><rect x="18" y="7" width="12" height="22" rx="6"/><path d="M11 24a13 13 0 0 0 26 0M24 37v6M17 43h14"/></svg>
+        </div>
+        <h3>准备好了，就能开始听</h3>
+        <p>点击左侧「开始转写」，讲课时文字会按停顿一句句出现在这里。看到同音字写错，直接点文字就能改。</p>
+      </div>
+      <div id="segments"></div>
+      <div id="report" class="report hidden"></div>
+      <div id="aiReview" class="ai-review hidden"></div>
+    </section>
+    <footer class="foot-tip"><span>每次停顿约 0.25 秒后自动出字；一段话较长时也会中途分段。</span><span>先核对同音字，再用于批课反馈。</span></footer>
+  </main>
+</div>
+<div id="importModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+  <div class="modal-card">
+    <h3 id="importTitle">粘贴或输入课堂逐字稿</h3>
+    <p>可直接粘贴平台复制的文字、自己整理的实录或教案口语稿；带【00:12】这样的时间戳会保留，没时间戳也能分析。</p>
+    <textarea id="importText" placeholder="在这里粘贴课堂逐字稿……"></textarea>
+    <div class="modal-meta"><span id="importCount">0 字</span><span>导入后会作为当前资料卡，可继续修改、上传PPT、生成优点缺点和AI改稿</span></div>
+    <div class="modal-actions">
+      <button id="clipboardBtn" class="btn btn-quiet left" type="button">读取剪贴板</button>
+      <button id="importCancel" class="btn btn-quiet" type="button">取消</button>
+      <button id="importConfirm" class="btn btn-primary" type="button">导入并作为当前逐字稿</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast" role="status"></div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const els = {
+    statusBox:$('statusBox'),statusText:$('statusText'),statusSub:$('statusSub'),teacher:$('teacher'),topic:$('topic'),
+    deviceRow:$('deviceRow'),device:$('device'),timer:$('timer'),wordCount:$('wordCount'),segCount:$('segCount'),
+    level:$('level'),signal:$('signal'),startBtn:$('startBtn'),startLabel:$('startLabel'),stopBtn:$('stopBtn'),stopLabel:$('stopLabel'),
+    alert:$('alert'),copyBtn:$('copyBtn'),downloadBtn:$('downloadBtn'),analyzeBtn:$('analyzeBtn'),aiPackBtn:$('aiPackBtn'),aiBtn:$('aiBtn'),aiConfirm:$('aiConfirm'),aiInfo:$('aiInfo'),pptBtn:$('pptBtn'),pptFile:$('pptFile'),pptInfo:$('pptInfo'),exportHint:$('exportHint'),savedInfo:$('savedInfo'),
+    pasteBtn:$('pasteBtn'),importFileBtn:$('importFileBtn'),importFile:$('importFile'),importInfo:$('importInfo'),importModal:$('importModal'),importText:$('importText'),importCount:$('importCount'),clipboardBtn:$('clipboardBtn'),importCancel:$('importCancel'),importConfirm:$('importConfirm'),
+    recordMeta:$('recordMeta'),liveTag:$('liveTag'),connDot:$('connDot'),connText:$('connText'),transcript:$('transcript'),
+    empty:$('empty'),segments:$('segments'),report:$('report'),aiReview:$('aiReview'),toast:$('toast')
+  };
+  let state=null, clockBase=0, clockStamp=performance.now(), connected=false, rendered=new Map(), pollBusy=false;
+  let toastTimer=0, editTimer=0, devicesKey='', analyzing=false, uploadingPpt=false, importingText=false, aiBusy=false, lastReportKey='', lastAiKey='';
+
+  function toast(msg){ els.toast.textContent=msg; els.toast.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>els.toast.classList.remove('show'),1800); }
+  function fmtClock(sec){ sec=Math.max(0,Math.floor(sec||0)); const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60,p=n=>String(n).padStart(2,'0'); return h?`${p(h)}:${p(m)}:${p(s)}`:`${p(m)}:${p(s)}`; }
+  function showAlert(msg){ if(msg){ els.alert.textContent=msg; els.alert.classList.add('show'); } else { els.alert.classList.remove('show'); els.alert.textContent=''; } }
+  function allText(){ return Array.from(els.segments.querySelectorAll('.seg-text'),n=>n.innerText.trim()).filter(Boolean).join('\n'); }
+  function localWordCount(){ return (allText().match(/[\u4e00-\u9fffA-Za-z0-9]/g)||[]).length; }
+
+  function updateClock(){
+    if(!state) return;
+    let sec=state.elapsed||0;
+    if(state.status==='listening') sec+=(performance.now()-clockStamp)/1000;
+    els.timer.textContent=fmtClock(sec);
+    if(state.status==='listening') els.wordCount.textContent=localWordCount();
+  }
+  setInterval(updateClock,180);
+
+  function statusView(s){
+    const ready=s.model&&s.model.ready;
+    if(s.model&&s.model.cloud){ const key=s.status==='error'?'error':(s.status==='idle'?'idle':'finished'); els.statusBox.className='status '+key; if(key==='idle'){els.statusText.textContent='云端批课工具已就绪';els.statusSub.textContent='请粘贴文字或导入逐字稿文件';}else if(key==='finished'){els.statusText.textContent='已导入逐字稿';els.statusSub.textContent='可生成初评、上传PPT或AI深评';}else{els.statusText.textContent='出了点问题';els.statusSub.textContent=s.error||'请查看提示';} return; }
+    const map={
+      idle: ready?['待开始','填好信息后点击「开始转写」']:['正在准备本地模型','第一次启动需要几秒'],
+      listening:['正在听写','请正常讲课，停顿后会自动出字'],
+      finishing:['正在收尾识别','把最后一段话整理出来…'],
+      finished:['已结束并保存','可修改错字、生成建议或导出'],
+      error:['出了点问题',s.error||'请查看下方提示']
+    };
+    let key=s.status;
+    if(s.status==='idle' && s.model&&s.model.error) key='error';
+    const [title,sub]=(key==='finished'&&s.import_source)?['已导入逐字稿','可直接生成建议、上传PPT或AI深评']:(map[key]||map.idle);
+    els.statusBox.className='status '+key;
+    els.statusText.textContent=title; els.statusSub.textContent=sub;
+  }
+
+  function syncButtons(s){
+    const ready=s.model&&s.model.ready;
+    const listening=s.status==='listening', finishing=s.status==='finishing';
+    els.startBtn.disabled=!ready||listening||finishing;
+    els.stopBtn.disabled=!listening;
+    els.startLabel.textContent=s.status==='finished'||s.status==='error'?'开始新记录':'开始转写';
+    if(s.model&&s.model.cloud){ els.startBtn.disabled=true; els.startLabel.textContent='云端请导入文字'; }
+    els.stopLabel.textContent=finishing?'正在收尾…':'结束并保存';
+    els.teacher.disabled=listening||finishing; els.topic.disabled=listening||finishing; els.device.disabled=listening||finishing;
+    const has=(s.segments||[]).length>0;
+    els.copyBtn.disabled=!has; els.downloadBtn.disabled=!has; els.exportHint.textContent=has?'可复制或下载':'开始后可用';
+    els.analyzeBtn.disabled=analyzing||!has||s.status!=='finished';
+    els.analyzeBtn.textContent=analyzing?'正在梳理逐字稿…':(s.analysis?'重新生成初评建议':'生成离线初评建议');
+    els.aiPackBtn.disabled=!has||s.status!=='finished';
+    els.pptBtn.disabled=uploadingPpt;
+    els.pptBtn.textContent=uploadingPpt?'正在读取PPT…':(s.ppt&&s.ppt.slides&&s.ppt.slides.length?'更换 .pptx':'上传 .pptx');
+    els.pasteBtn.disabled=importingText||listening||finishing;
+    els.importFileBtn.disabled=importingText||listening||finishing;
+    els.importFileBtn.textContent=importingText?'正在导入…':'导入文字文件';
+    const aiOk=Boolean(s.ai&&s.ai.configured);
+    els.aiBtn.disabled=aiBusy||!aiOk||!has||s.status!=='finished'||!els.aiConfirm.checked;
+    els.aiBtn.textContent=aiBusy?'DeepSeek 正在深评与改稿…':'AI 深评并优化完整逐字稿';
+    els.aiInfo.textContent=aiOk?('将使用 '+(s.ai.model||'deepseek-flash')+'；PPT文字共 '+((s.ppt&&s.ppt.slides&&s.ppt.slides.length)||0)+' 页，逐字稿 '+(s.word_count||0)+' 字。生成通常需要几十秒到几分钟。'):'未检测到AI密钥，请用「启动批课转写.cmd」重启服务，离线转写与初评仍可使用。';
+    els.aiConfirm.disabled=aiBusy||!aiOk||s.status!=='finished';
+  }
+
+  function syncDevices(list){
+    const arr=list||[]; const key=JSON.stringify(arr);
+    if(key===devicesKey) return; devicesKey=key;
+    const prior=els.device.value;
+    els.device.innerHTML='';
+    arr.forEach(d=>{ const o=document.createElement('option'); o.value=String(d.id); o.textContent=d.name+(d.id===0?'（默认）':''); els.device.appendChild(o); });
+    if(arr.some(d=>String(d.id)===prior)) els.device.value=prior;
+    els.deviceRow.classList.toggle('hidden',arr.length<=1);
+  }
+
+  function appendSegment(seg){
+    const row=document.createElement('article'); row.className='seg'; row.dataset.id=String(seg.id);
+    const time=document.createElement('div'); time.className='seg-time'; time.textContent=seg.time_label||fmtClock(seg.start);
+    const text=document.createElement('div'); text.className='seg-text'; text.contentEditable='true'; text.spellcheck=false; text.setAttribute('role','textbox'); text.setAttribute('aria-label','第 '+seg.id+' 段转写，点击可修改'); text.innerText=seg.text;
+    text.addEventListener('focus',()=>{ text.dataset.before=text.innerText; });
+    text.addEventListener('input',()=>{ els.wordCount.textContent=localWordCount(); });
+    text.addEventListener('blur',()=>{
+      const val=text.innerText.replace(/\s+/g,' ').trim(); if(val!==text.innerText.trim()) text.innerText=val;
+      if(val!==(text.dataset.before||'')) saveEdit(seg.id,val);
+    });
+    text.addEventListener('keydown',ev=>{ if(ev.key==='Enter'&&!ev.isComposing){ ev.preventDefault(); text.blur(); } if(ev.key==='Escape'){ text.innerText=text.dataset.before||text.innerText; text.blur(); } });
+    row.append(time,text); els.segments.appendChild(row); rendered.set(seg.id,text);
+  }
+
+  async function saveEdit(id,val){
+    try{ const r=await fetch('/api/segment/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:val})}); if(!r.ok) throw new Error('保存失败'); toast('修改已保存'); }
+    catch(e){ toast('修改没存上，请再试一次'); }
+  }
+
+  function syncSegments(s){
+    const segs=s.segments||[];
+    if(!segs.length){ if(rendered.size){ rendered.clear(); els.segments.innerHTML=''; } els.empty.classList.remove('hidden'); return; }
+    els.empty.classList.add('hidden');
+    const stick=els.transcript.scrollHeight-els.transcript.scrollTop-els.transcript.clientHeight<140;
+    for(const seg of segs){
+      if(!rendered.has(seg.id)) appendSegment(seg);
+      else { const el=rendered.get(seg.id); if(document.activeElement!==el && el.innerText.trim()!==seg.text) el.innerText=seg.text; }
+    }
+    if(s.status==='listening'&&stick&&document.activeElement?.classList?.contains('seg-text')!==true) els.transcript.scrollTop=els.transcript.scrollHeight;
+  }
+
+  function renderReport(r){
+    if(!r){ els.report.classList.add('hidden'); els.report.innerHTML=''; lastReportKey=''; return; }
+    const key=(r.generated_at||'')+'|'+(r.summary||''); if(key===lastReportKey) return; lastReportKey=key;
+    const e=escapeHtml;
+    const evidence=arr=>(arr||[]).length?'<div class="evidence">'+arr.map(x=>'<div>原句 '+e(x)+'</div>').join('')+'</div>':'';
+    const metrics=(r.metrics||[]).map(m=>'<div class="metric"><b>'+e(m.value)+'</b><span>'+e(m.label)+' · '+e(m.unit)+'</span></div>').join('');
+    const stages=(r.stages||[]).map(x=>'<span class="stage '+(x.found?'found':'')+'" title="'+(x.found?'首次线索 '+e(x.at):'未在转写中识别到明确线索')+'">'+(x.found?'✓ ':'－ ')+e(x.name)+(x.found?' '+e(x.at):'')+'</span>').join('');
+    const cardItems=(items,cls)=>!items.length?'<div class="advice-item"><p>本次没有识别到明显线索。</p></div>':items.map(x=>'<div class="advice-item"><strong>'+e(x.title)+'</strong><p>'+e(x.detail)+'</p>'+evidence(x.evidence)+'</div>').join('');
+    const actions=(r.actions||[]).map(x=>'<div class="action"><div><strong>'+e(x.title)+'</strong><p>'+e(x.detail)+'</p></div></div>').join('');
+    const dims=(r.dimensions||[]).map(x=>'<div class="dim"><strong>'+e(x.name)+'</strong><p>观察：'+e(x.observation)+'</p><p>建议：'+e(x.suggestion)+'</p></div>').join('');
+    const limits=(r.limits||[]).map(x=>'<li>'+e(x)+'</li>').join('');
+    const pr=r.ppt_review;
+    const good=(r.strengths||[]).concat(pr?pr.advantages:[]), watch=(r.cautions||[]).concat(pr?pr.disadvantages:[]);
+    let pptHtml='';
+    if(pr){
+      const slides=(pr.slides||[]).map(x=>'<div class="ppt-slide '+e(x.status)+'"><b>第'+e(x.number)+'页 · '+e(x.title)+'</b><small>'+(x.status==='aligned'?'✓ 较明确呼应 '+e(x.matched_count)+' 段，首次 '+e(x.first_time):x.status==='weak'?'△ 弱呼应，可能换了说法':'－ 未找到直接字面回声，不等于没讲')+'</small></div>').join('');
+      pptHtml='<section class="ppt-review"><h4>PPT × 逐字稿逐页对照</h4><p>'+e(pr.note)+'</p><div class="ppt-summary">较明确呼应 <b>'+e(pr.aligned_count)+'</b> 页 · 弱呼应 '+e(pr.weak_count)+' 页 · 未直接匹配 '+e(pr.unmatched_count)+' 页</div><div class="ppt-slides">'+slides+'</div></section>';
+    }
+    els.report.innerHTML='<div class="report-head"><div><span class="eyebrow">离线初评 · 有据可查</span><h3>批课建议</h3><span class="report-time">生成于 '+e(r.generated_at||'')+'</span></div><span class="offline-badge">'+(pr?'PPT＋逐字稿 · 本机对照':'本机规则分析 · 不上传')+'</span></div><p class="report-summary">'+e(r.summary||'')+'</p><div class="metrics">'+metrics+'</div><div class="stage-row"><span class="stage-label">环节线索</span><div class="stages">'+stages+'</div></div>'+pptHtml+'<div class="report-grid"><section class="advice-card good"><h4><i>✓</i>优点</h4>'+cardItems(good)+'</section><section class="advice-card watch"><h4><i>!</i>缺点</h4>'+cardItems(watch)+'</section></div><section class="actions-box"><h4>下一轮具体怎么改</h4><div class="action-list">'+actions+'</div></section><details class="dims"><summary>按批课11条细则＋PPT专项看观察线索</summary>'+dims+'</details><div class="limits"><strong>怎么正确看这份建议</strong><ul>'+limits+'</ul></div>';
+    els.report.classList.remove('hidden');
+    setTimeout(()=>{ if(els.report && !els.report.classList.contains('hidden')) els.report.scrollIntoView({block:'start'}); },100);
+  }
+
+  function markdownReport(r){
+    if(!r) return []; const out=['','---','','## 离线初评建议（本机规则生成，仅供导师参考）','',r.summary||'','']; if(r.ppt_review){ const pr=r.ppt_review; out.push('### PPT逐页对照','',pr.note,''); for(const sl of pr.slides||[]) out.push('- 第'+sl.number+'页《'+sl.title+'》：'+(sl.status==='aligned'?'较明确呼应':sl.status==='weak'?'弱呼应':'未直接匹配')); out.push(''); } out.push('### 优点','');
+    for(const x of r.strengths||[]){ out.push('- **'+x.title+'**：'+x.detail); for(const q of x.evidence||[]) out.push('  - 原句：'+q); }
+    if(r.ppt_review) for(const x of r.ppt_review.advantages||[]) out.push('- **'+x.title+'**：'+x.detail);
+    out.push('','### 缺点',''); if((r.cautions||[]).length){ for(const x of r.cautions){ out.push('- **'+x.title+'**：'+x.detail); for(const q of x.evidence||[]) out.push('  - 原句：'+q); } } else out.push('- 本次规则扫描没有发现明显风险信号；仍请导师结合现场判断。'); if(r.ppt_review) for(const x of r.ppt_review.disadvantages||[]) out.push('- **'+x.title+'**：'+x.detail);
+    out.push('','### 下一轮具体怎么改',''); (r.actions||[]).forEach((x,i)=>out.push((i+1)+'. **'+x.title+'**：'+x.detail));
+    out.push('','### 六维观察线索',''); for(const d of r.dimensions||[]) out.push('- **'+d.name+'**：'+d.observation+' 建议：'+d.suggestion);
+    out.push('','### 使用边界',''); for(const x of r.limits||[]) out.push('- '+x); out.push(''); return out;
+  }
+
+  function renderAIReview(text){
+    if(!text){ els.aiReview.classList.add('hidden'); els.aiReview.innerHTML=''; lastAiKey=''; return; }
+    const key=text.length+'|'+text.slice(0,80)+'|'+text.slice(-80); if(key===lastAiKey) return; lastAiKey=key;
+    els.aiReview.innerHTML='<h3>DeepSeek AI 深评与优化逐字稿</h3><div class="ai-meta">模型：'+escapeHtml((state&&state.ai&&state.ai.model)||'deepseek-flash')+'　·　由AI生成，请导师核对事实与同音字后再使用</div><pre id="aiReviewText"></pre>';
+    $('aiReviewText').textContent=text; els.aiReview.classList.remove('hidden');
+  }
+
+  function applyState(s){
+    state=s; clockBase=s.elapsed||0; clockStamp=performance.now();
+    if(!els.teacher.disabled){ if(s.teacher&&!els.teacher.value) els.teacher.value=s.teacher; if(s.topic&&!els.topic.value) els.topic.value=s.topic; }
+    statusView(s); syncButtons(s); syncDevices(s.devices); syncSegments(s); renderReport(s.analysis); renderAIReview(s.ai_review);
+    if(s.model&&s.model.cloud){ const h=els.empty.querySelector('h3'),p=els.empty.querySelector('p'); if(h)h.textContent='粘贴或导入逐字稿，就能开始批课'; if(p)p.textContent='点击左侧「粘贴／输入文字」或「导入文字文件」。导入后可上传PPT、生成离线初评，并调用DeepSeek深评和优化逐字稿。'; }
+    if(s.ppt&&s.ppt.slides&&s.ppt.slides.length){ els.pptInfo.className='ppt-info ok'; els.pptInfo.textContent='已读取《'+s.ppt.name+'》共 '+s.ppt.slides.length+' 页'+(s.analysis?'，已参与逐页对照。':'，生成初评时会参与对照。'); }
+    else { els.pptInfo.className='ppt-info'; els.pptInfo.textContent='上传后可与逐字稿逐页对照；仅支持 .pptx，文件留在本机。'; }
+    if(s.import_source){ els.importInfo.className='ppt-info ok'; els.importInfo.textContent='当前来源：'+s.import_source+'，共 '+(s.segments||[]).length+' 段'+(s.status==='finished'?'；可以直接生成建议或AI深评。':''); }
+    else if(s.status!=='listening'&&s.status!=='finishing'){ els.importInfo.className='ppt-info'; els.importInfo.textContent='支持复制来的纯文字，或 .txt / .md / .docx；导入后可直接分析。'; }
+    els.segCount.textContent=(s.segments||[]).length;
+    if(!(document.activeElement&&document.activeElement.classList.contains('seg-text'))) els.wordCount.textContent=s.word_count||0;
+    const pct=s.status==='listening'?Math.min(100,Math.sqrt(Math.max(0,s.level||0))*125):0;
+    els.level.style.width=pct.toFixed(0)+'%';
+    els.signal.textContent=s.status==='listening'?(pct>22?'收音中':(pct>4?'声音偏小':'很安静')):(s.status==='finishing'?'收尾中':'待机');
+    const meta=[]; if(s.teacher) meta.push('授课人：'+s.teacher); if(s.topic) meta.push('课题：'+s.topic); if(s.started_at) meta.push(s.started_at);
+    els.recordMeta.textContent=meta.length?meta.join('　·　'):'填好授课人和课题，点击「开始转写」';
+    els.liveTag.className='live-tag '+(s.status==='listening'?'listening':'');
+    els.connDot.style.color=s.status==='listening'?'#3e6b54':'#8f8677';
+    els.connText.textContent=s.status==='listening'?'正在听':'本机离线服务已连接';
+    if(s.record_name&&s.status!=='idle'){ els.savedInfo.innerHTML='自动保存到：<b>'+escapeHtml(s.record_name)+'</b>'; } else if(s.status==='idle'){ els.savedInfo.textContent='记录会自动保存在本机的「记录」文件夹。'; }
+    if(s.status==='error'||(s.status==='idle'&&s.model&&s.model.error)) showAlert(s.error||(s.model&&s.model.error)||''); else if(s.status==='listening'||s.status==='finished') showAlert('');
+    if((s.segments||[]).length && document.activeElement?.classList?.contains('seg-text')!==true) els.wordCount.textContent=localWordCount();
+  }
+  function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+  async function poll(){
+    if(pollBusy) return; pollBusy=true;
+    try{
+      const r=await fetch('/api/state',{cache:'no-store'}); if(!r.ok) throw new Error('state');
+      const s=await r.json(); connected=true; applyState(s);
+    }catch(e){
+      connected=false; els.connText.textContent='本机服务未连接'; els.connDot.style.color='#a8433a';
+      if(state&&state.status==='listening'){ els.statusText.textContent='与转写服务的连接中断'; els.statusSub.textContent='请确认启动窗口没有关闭，然后刷新页面'; }
+    }finally{ pollBusy=false; setTimeout(poll,280); }
+  }
+
+  els.startBtn.addEventListener('click',async()=>{
+    showAlert(''); els.startBtn.disabled=true; els.startLabel.textContent='正在启动…';
+    try{
+      const r=await fetch('/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({teacher:els.teacher.value,topic:els.topic.value,device_id:Number(els.device.value||0)})});
+      const data=await r.json(); if(!r.ok) throw new Error(data.detail||'启动失败');
+      resetTranscriptView(); els.empty.classList.remove('hidden'); applyState(data); toast('开始听写了');
+    }catch(e){ showAlert(e.message||String(e)); toast('没能开始：'+e.message); poll(); }
+  });
+
+  els.stopBtn.addEventListener('click',async()=>{
+    els.stopBtn.disabled=true; els.stopLabel.textContent='正在收尾…'; showAlert('');
+    try{ const r=await fetch('/api/stop',{method:'POST'}); const data=await r.json(); if(!r.ok) throw new Error(data.detail||'结束失败'); applyState(data); toast('已保存转写记录'); }
+    catch(e){ showAlert(e.message||String(e)); toast('收尾失败，请稍候重试'); poll(); }
+  });
+
+  els.analyzeBtn.addEventListener('click',async()=>{
+    if(analyzing||!state||state.status!=='finished') return;
+    analyzing=true; syncButtons(state); showAlert('');
+    try{
+      const r=await fetch('/api/analyze',{method:'POST'}); const data=await r.json(); if(!r.ok) throw new Error(data.detail||'生成失败');
+      analyzing=false; lastReportKey=''; applyState(data); toast('离线初评已生成，建议逐条对照原句');
+      setTimeout(()=>{ els.report.scrollIntoView({block:'start',behavior:'smooth'}); },60);
+    }catch(e){ analyzing=false; showAlert(e.message||String(e)); toast('没能生成：'+(e.message||e)); poll(); }
+  });
+
+  function openImportModal(){ if(!state||state.status==='listening'||state.status==='finishing'){ toast('正在录音转写，请先结束再导入文字'); return; } els.importModal.classList.remove('hidden'); els.importCount.textContent=(els.importText.value.replace(/\s/g,'').length)+' 字'; setTimeout(()=>els.importText.focus(),50); }
+  function closeImportModal(){ els.importModal.classList.add('hidden'); }
+  function resetTranscriptView(){ rendered.clear(); els.segments.innerHTML=''; lastReportKey=''; lastAiKey=''; els.aiConfirm.checked=false; els.report.classList.add('hidden'); els.report.innerHTML=''; els.aiReview.classList.add('hidden'); els.aiReview.innerHTML=''; els.transcript.scrollTop=0; }
+  els.pasteBtn.addEventListener('click',openImportModal);
+  els.importCancel.addEventListener('click',closeImportModal);
+  els.importModal.addEventListener('click',ev=>{ if(ev.target===els.importModal) closeImportModal(); });
+  document.addEventListener('keydown',ev=>{ if(ev.key==='Escape'&&!els.importModal.classList.contains('hidden')) closeImportModal(); });
+  els.importText.addEventListener('input',()=>{ els.importCount.textContent=(els.importText.value.replace(/\s/g,'').length)+' 字'; });
+  els.clipboardBtn.addEventListener('click',async()=>{
+    try{ const t=await navigator.clipboard.readText(); if(!t||!t.trim()){ toast('剪贴板里没有文字'); return; } els.importText.value=t; els.importText.dispatchEvent(new Event('input')); toast('已读取剪贴板，可检查后再导入'); }
+    catch(e){ toast('浏览器没有允许读取剪贴板，请直接在框里按 Ctrl+V 粘贴'); els.importText.focus(); }
+  });
+  els.importConfirm.addEventListener('click',async()=>{
+    const text=els.importText.value; if(!text.trim()){ toast('请先粘贴或输入逐字稿'); els.importText.focus(); return; }
+    if(importingText) return; importingText=true; if(state) syncButtons(state);
+    try{
+      const r=await fetch('/api/import_text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,source_name:'粘贴/输入文字',teacher:els.teacher.value,topic:els.topic.value})}); const data=await r.json(); if(!r.ok) throw new Error(data.detail||'导入失败');
+      importingText=false; resetTranscriptView(); els.empty.classList.add('hidden'); applyState(data); closeImportModal(); toast('已导入 '+data.segments.length+' 段，可直接生成建议');
+    }catch(e){ importingText=false; toast('导入失败：'+(e.message||e)); if(state) syncButtons(state); }
+  });
+  els.importFileBtn.addEventListener('click',()=>{ if(!importingText) els.importFile.click(); });
+  els.importFile.addEventListener('change',async()=>{
+    const f=els.importFile.files&&els.importFile.files[0]; if(!f) return;
+    if(!/\.(txt|md|markdown|docx)$/i.test(f.name)){ toast('请导入 .txt、.md 或 .docx；老式 .doc 请先另存'); els.importFile.value=''; return; }
+    importingText=true; if(state) syncButtons(state); toast('正在本机读取文字文件…');
+    try{
+      const buf=await f.arrayBuffer(); const qs=new URLSearchParams({teacher:els.teacher.value,topic:els.topic.value}).toString(); const r=await fetch('/api/import_file?'+qs,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Filename':encodeURIComponent(f.name)},body:buf}); const data=await r.json(); if(!r.ok) throw new Error(data.detail||'导入失败');
+      importingText=false; resetTranscriptView(); els.empty.classList.add('hidden'); applyState(data); toast('已从《'+f.name+'》导入 '+data.segments.length+' 段');
+    }catch(e){ importingText=false; toast('文件导入失败：'+(e.message||e)); if(state) syncButtons(state); }
+    els.importFile.value='';
+  });
+
+  els.pptBtn.addEventListener('click',()=>{ if(!uploadingPpt) els.pptFile.click(); });
+  els.pptFile.addEventListener('change',async()=>{
+    const f=els.pptFile.files&&els.pptFile.files[0]; if(!f) return;
+    if(!/\.pptx$/i.test(f.name)){ toast('请上传 .pptx；老式 .ppt 请先另存为 .pptx'); els.pptFile.value=''; return; }
+    uploadingPpt=true; if(state) syncButtons(state); toast('正在本机读取PPT文字…');
+    try{
+      const buf=await f.arrayBuffer(); const r=await fetch('/api/ppt',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Filename':encodeURIComponent(f.name)},body:buf}); const data=await r.json(); if(!r.ok) throw new Error(data.detail||'PPT读取失败');
+      uploadingPpt=false; lastReportKey=''; applyState(data); toast('PPT已读取 '+data.ppt.slides.length+' 页；请重新生成初评建议');
+    }catch(e){ uploadingPpt=false; toast('PPT没读成功：'+(e.message||e)); if(state) syncButtons(state); }
+    els.pptFile.value='';
+  });
+
+  els.aiPackBtn.addEventListener('click',()=>{
+    const s=state||{}; const body=allText(); if(!body) return;
+    const out=['# 批课 AI 深评与逐字稿优化资料包','',`- 授课人：${s.teacher||'未填写'}`,`- 课题：${s.topic||'未填写'}`,`- 开始时间：${s.started_at||''}`,'']; 
+    if(s.ppt&&s.ppt.slides&&s.ppt.slides.length){ out.push('## 本节课 PPT 逐页文字','',`文件：${s.ppt.name}，共 ${s.ppt.slides.length} 页`,''); for(const sl of s.ppt.slides){ out.push(`### 第${sl.number}页 · ${sl.title}`,'',sl.text||'（本页无可提取文字，可能是图片或图表）',''); } } else out.push('## 本节课 PPT','','（未上传 PPT）','');
+    out.push('## 课堂逐字稿（含时间戳）',''); for(const row of els.segments.querySelectorAll('.seg')){ const t=row.querySelector('.seg-time').innerText; const b=row.querySelector('.seg-text').innerText.trim(); if(b) out.push(`**[${t}]** ${b}`,''); }
+    out.push('---','','## 给 AI 的任务','','你是严谨、直接但尊重老师的教研导师。请把上面的 PPT 与逐字稿按页、按时间对应，必须分栏输出：','1. 优点：只写有证据的优点，注明PPT页码或逐字稿时间戳；','2. 缺点：只写影响教学效果的问题，区分“逐字稿确认的问题”和“需看录像/PPT才能确认的疑点”，准确性硬伤、名著情节、人物定性、术语定义必须特别核对；','3. PPT衔接过渡逐页诊断：每页接住上一页什么结论、翻页时的口播、下一页任务、动画与讲解是否同拍；','4. 优化后的逐字稿：保留原课的教学目标、知识点和真实学生回答，不编造成绩或课堂事实；改成自然口语，减少对不对、所以说、怎么样、听懂了吗等口头语，补足情境亮点、具象五要素指令、学生活动、考情可视化、笔记作业检查闭环；用【PPT第X页】和（动作/停顿/巡视/板书）标注；','5. 末尾列出改动清单：改了什么、为什么、对应哪条评分细则。','','如果转写有同音字，不要把它当老师知识错误；不确定处明确标注待核对。');
+    const blob=new Blob([out.join('\n')],{type:'text/markdown;charset=utf-8'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='AI深评与逐字稿优化资料包.md'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); toast('资料包已导出；发给外部AI前请先脱敏学生姓名');
+  });
+
+  els.aiConfirm.addEventListener('change',()=>{ if(state) syncButtons(state); });
+  els.aiBtn.addEventListener('click',async()=>{
+    if(aiBusy||!state||state.status!=='finished') return;
+    if(!els.aiConfirm.checked){ toast('请先确认已脱敏，再调用DeepSeek'); return; }
+    aiBusy=true; syncButtons(state); showAlert(''); lastAiKey='';
+    els.aiReview.classList.remove('hidden'); els.aiReview.innerHTML='<h3>DeepSeek AI 正在深评与改稿…</h3><div class="ai-meta">正在逐页对照PPT、找优缺点并重写完整逐字稿，通常需要几十秒到几分钟。这期间请不要关闭页面。</div>';
+    els.aiReview.scrollIntoView({block:'start',behavior:'smooth'});
+    try{
+      const r=await fetch('/api/ai_review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm_desensitized:true})}); const data=await r.json(); if(!r.ok) throw new Error(data.detail||'DeepSeek生成失败');
+      aiBusy=false; lastAiKey=''; applyState(data); toast('DeepSeek深评与优化稿已生成并保存'); setTimeout(()=>els.aiReview.scrollIntoView({block:'start',behavior:'smooth'}),120);
+    }catch(e){ aiBusy=false; lastAiKey=''; els.aiReview.classList.add('hidden'); els.aiReview.innerHTML=''; showAlert('AI深评失败：'+(e.message||e)); toast('AI深评失败：'+(e.message||e)); poll(); }
+  });
+
+  els.copyBtn.addEventListener('click',async()=>{
+    const text=allText(); if(!text) return;
+    try{ await navigator.clipboard.writeText(text); }
+    catch(e){ const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+    toast('全文已复制');
+  });
+
+  els.downloadBtn.addEventListener('click',()=>{
+    const s=state||{}; const text=allText(); if(!text) return;
+    const lines=['# 批课实时转写记录','',`- 授课人：${s.teacher||'未填写'}`,`- 课题：${s.topic||'未填写'}`,`- 开始时间：${s.started_at||''}`,`- 记录时长：${fmtClock(s.elapsed||0)}`,'- 转写方式：本机离线识别','']; for(const row of els.segments.querySelectorAll('.seg')){ const t=row.querySelector('.seg-time').innerText; const b=row.querySelector('.seg-text').innerText.trim(); if(b) lines.push(`**[${t}]** ${b}`,''); } if(s.analysis) lines.push(...markdownReport(s.analysis));
+    if(s.ai_review) lines.push('','---','','## AI深评与逐字稿优化（DeepSeek生成，仅供导师核对）','',s.ai_review,'');
+    const fname=(s.record_name?s.record_name.replace(/\.md$/,''):'批课转写记录')+'.md';
+    const blob=new Blob([lines.join('\n')],{type:'text/markdown;charset=utf-8'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); toast('Markdown 已下载');
+  });
+
+  poll();
+})();
+</script>
+</body>
+</html>
