@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+记录/
+*.docx
+*.pptx
+*.pdf
+*.wav
+*.mp4
